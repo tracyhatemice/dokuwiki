@@ -1,5 +1,6 @@
 <?php
 
+use dokuwiki\Auth\User;
 use dokuwiki\Extension\AuthPlugin;
 use dokuwiki\PassHash;
 use dokuwiki\Utf8\Sort;
@@ -155,7 +156,9 @@ class auth_plugin_authldap extends AuthPlugin
         if (!is_string($user) && !is_int($user)) return false;
         $user = (string) $user;
         if ($user == '') return false;
-        return $this->fetchUserData($user);
+        $info = $this->fetchUserData($user);
+        if (!is_array($info) || empty($info['dn'])) return false;
+        return $info;
     }
 
     /**
@@ -432,6 +435,8 @@ class auth_plugin_authldap extends AuthPlugin
      */
     public function retrieveUsers($start = 0, $limit = 0, $filter = [])
     {
+        global $auth;
+
         if (!$this->openLDAP()) return [];
 
         if (is_null($this->users)) {
@@ -463,9 +468,11 @@ class auth_plugin_authldap extends AuthPlugin
                 continue;
             }
             if ($info === false) {
-                $info = $this->getUserData($user);
+                $info = ($auth === $this)
+                    ? (User::load((string) $user)?->getData() ?? false)
+                    : $this->getUserData($user);
             }
-            if ($this->filter($user, $info)) {
+            if ($info && $this->filter($user, $info)) {
                 $result[$user] = $info;
                 if (($limit > 0) && (++$count >= $limit)) break;
             }
